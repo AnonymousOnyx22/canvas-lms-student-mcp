@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.11
+
+- Update dependencies, including the MCP SDK (1.32.3), TypeScript 7.1 and Vitest 5.1.
 
 - get_discussions and get_calendar_events now take limit and page. They show 20 items by default, with a note saying how many more there are, so long courses no longer fill the whole reply. Pass a bigger limit or the next page to see the rest.
 
