@@ -1,5 +1,7 @@
 # Canvas LMS MCP for students
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-anonymousonyx22-canvas-lms-student-mcp-11412859/badge.svg)](https://www.tensorblock.co/mcp/servers/github-anonymousonyx22-canvas-lms-student-mcp-11412859)
+
 [![tests](https://github.com/AnonymousOnyx22/canvas-lms-student-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/AnonymousOnyx22/canvas-lms-student-mcp/actions/workflows/ci.yml)
 
 Ask your AI what's actually left to do in Canvas.
