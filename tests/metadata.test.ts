@@ -124,13 +124,13 @@ describe("registry package entry", () => {
     expect(names.sort()).toEqual([...new Set(needed)].sort());
   });
 
-  it("marks both variables as required and the token as secret", () => {
+  it("marks both variables as optional and the token as secret", () => {
     const baseUrl = npmPackage.environmentVariables.find((v: { name: string }) => v.name === "CANVAS_BASE_URL");
     const token = npmPackage.environmentVariables.find((v: { name: string }) => v.name === "CANVAS_API_TOKEN");
 
-    expect(baseUrl?.isRequired).toBe(true);
+    expect(baseUrl?.isRequired).toBe(false);
     expect(baseUrl?.isSecret).toBe(false);
-    expect(token?.isRequired).toBe(true);
+    expect(token?.isRequired).toBe(false);
     expect(token?.isSecret).toBe(true);
   });
 

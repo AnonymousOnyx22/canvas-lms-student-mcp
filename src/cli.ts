@@ -1,7 +1,9 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createClient } from "./core/http.js";
-import { normalizeBaseUrl } from "./config.js";
+import { resolveAuth } from "./auth/resolve.js";
+import { clearSession } from "./auth/session-store.js";
 import { createServer, VERSION } from "./server.js";
+import { parseSetupFlags, runSetup } from "./cli/setup.js";
+import { runDoctor } from "./cli/doctor.js";
 
 export interface CliIo {
   /** Normal output, such as the doctor result and the help text. */
@@ -22,13 +24,22 @@ function usage(): string {
 
 Canvas LMS MCP server for students. Read only access to Canvas courses, grades, due dates and announcements, plus an .ics calendar export.
 
-Environment
+Setup (no access token needed)
+  npx canvas-lms-student-mcp setup      Pick your school, sign in with your browser, and connect your AI apps
+    --school <address>                 Your Canvas address, for example school.instructure.com
+    --yes                              Accept defaults and connect every AI app found
+    --skip-login                       Save the school and connect apps, but sign in later
+    --apps <ids>                       Only connect these apps, for example claude-desktop,cursor
+
+Environment (optional fallback)
   CANVAS_BASE_URL    Your school's Canvas address, for example https://myschool.instructure.com
-  CANVAS_API_TOKEN   A token from Canvas, Account > Settings > New Access Token
+  CANVAS_API_TOKEN   A token from Canvas, Account > Settings > New Access Token. Used instead of the browser session when set.
 
 Commands
   (no command)       Start the MCP server over stdio
-  doctor             Check that your URL and token work
+  setup              Sign in with your browser and connect your AI apps
+  doctor             Check sign-in, the Canvas connection and AI app config
+  logout             Delete the saved browser session
   --help, --version`;
 }
 
@@ -40,6 +51,8 @@ export async function runCli(argv: string[], opts: CliOptions = {}): Promise<num
   const out = opts.io?.out ?? ((line: string) => console.log(line));
   const err = opts.io?.err ?? ((line: string) => console.error(line));
   const env = opts.env ?? process.env;
+  // Sign-in comes from env.CANVAS_API_TOKEN when set, otherwise from the browser session saved by setup.
+  // The school comes from env.CANVAS_BASE_URL or from that saved setup.
 
   const cmd = argv[0];
   if (cmd === "--help" || cmd === "-h") {
@@ -51,33 +64,28 @@ export async function runCli(argv: string[], opts: CliOptions = {}): Promise<num
     return 0;
   }
 
-  const rawBase = env.CANVAS_BASE_URL;
-  if (!rawBase) {
-    err("Missing CANVAS_BASE_URL. Set it to your school's Canvas address, for example https://myschool.instructure.com");
-    return 1;
-  }
-  const token = env.CANVAS_API_TOKEN;
-  if (!token) {
-    err("Missing CANVAS_API_TOKEN. Create one in Canvas under Account, Settings, New Access Token.");
-    return 1;
+  if (cmd === "setup") {
+    return runSetup(parseSetupFlags(argv.slice(1)), env, { out, err });
   }
 
-  const baseUrl = normalizeBaseUrl(rawBase);
-  const api = createClient({ baseUrl, headers: { Authorization: `Bearer ${token}` } });
+  if (cmd === "logout") {
+    clearSession(env);
+    out("Deleted the saved Canvas browser session.");
+    return 0;
+  }
 
   if (cmd === "doctor") {
-    try {
-      const me = await api.get<{ name?: string }>("/api/v1/users/self");
-      out(`Connected to ${baseUrl} as ${me.name ?? "your account"}.`);
-      return 0;
-    } catch (e) {
-      err(`Could not connect. ${(e as Error).message}`);
-      return 1;
-    }
+    return runDoctor(env, { out, err });
   }
 
-  const server = createServer(api);
+  const auth = resolveAuth(env);
+  if (!auth.ok) {
+    err(auth.message);
+    return 1;
+  }
+
+  const server = createServer(auth.client);
   await server.connect(new StdioServerTransport());
-  err(`canvas-lms-student-mcp ${VERSION} running for ${baseUrl}`);
+  err(`canvas-lms-student-mcp ${VERSION} running for ${auth.baseUrl} (${auth.mode === "token" ? "access token" : "browser session"})`);
   return 0;
 }

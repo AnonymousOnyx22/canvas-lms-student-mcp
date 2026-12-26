@@ -31,13 +31,13 @@
           "name": "CANVAS_BASE_URL",
           "description": "Your school's Canvas address, for example https://myschool.instructure.com",
           "placeholder": "https://yourschool.instructure.com",
-          "isRequired": true,
+          "isRequired": false,
           "isSecret": false
         },
         {
           "name": "CANVAS_API_TOKEN",
-          "description": "A Canvas access token, created in Canvas under Account > Settings > New Access Token",
-          "isRequired": true,
+          "description": "Optional. A Canvas access token, created in Canvas under Account > Settings > New Access Token. Leave unset to use the browser sign-in saved by setup.",
+          "isRequired": false,
           "isSecret": true
         }
       ]

@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { runCli } from "../src/cli.js";
@@ -46,11 +49,13 @@ beforeAll(async () => {
 
 afterAll(() => new Promise<void>((r) => srv.close(() => r())));
 
+const emptyHome = mkdtempSync(join(tmpdir(), "canvas-doctor-"));
+
 async function doctor(env: Record<string, string | undefined>) {
   const out: string[] = [];
   const err: string[] = [];
   const code = await runCli(["doctor"], {
-    env: { CANVAS_BASE_URL: base, ...env },
+    env: { CANVAS_MCP_HOME: emptyHome, CANVAS_BASE_URL: base, ...env },
     io: { out: (l) => out.push(l), err: (l) => err.push(l) },
   });
   return { code, out: out.join("\n"), err: err.join("\n") };
@@ -72,7 +77,6 @@ describe("doctor", () => {
     expect(err).toContain("Invalid access token.");
     expect(err).toContain("New Access Token");
     expect(err).toContain("doctor");
-    expect(out).toBe("");
   });
 
   it("explains that access was denied", async () => {
@@ -97,16 +101,18 @@ describe("doctor", () => {
     expect(err).toContain("CANVAS_BASE_URL");
   });
 
-  it("asks for the two environment variables it needs", async () => {
+  it("asks the student to run setup when no school or sign-in is saved", async () => {
     const noUrl = await doctor({ CANVAS_BASE_URL: undefined, CANVAS_API_TOKEN: tokens.good });
     expect(noUrl.code).toBe(1);
-    expect(noUrl.err).toContain("Missing CANVAS_BASE_URL");
-    expect(noUrl.err).toContain("https://myschool.instructure.com");
+    expect(noUrl.err).toContain("No Canvas school saved yet");
+    expect(noUrl.err).toContain("setup");
+    
 
     const noToken = await doctor({ CANVAS_BASE_URL: base, CANVAS_API_TOKEN: "" });
     expect(noToken.code).toBe(1);
-    expect(noToken.err).toContain("Missing CANVAS_API_TOKEN");
-    expect(noToken.err).toContain("New Access Token");
+    expect(noToken.err).toContain("Not signed in to Canvas");
+    expect(noToken.err).toContain("npx canvas-lms-student-mcp setup");
+    
   });
 
   it("prints the help text and the version without needing a token", async () => {
