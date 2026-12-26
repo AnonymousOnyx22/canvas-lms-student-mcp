@@ -8,20 +8,32 @@ Ask your AI what's actually left to do in Canvas.
 
 Canvas LMS MCP is a free, open source [MCP](https://modelcontextprotocol.io) server for Claude, Cursor and other AI apps that run a local MCP server. It reads your Canvas courses, quizzes, files, due dates, grades and announcements, and it is **read only** in Canvas: it never submits, edits or deletes anything there. The one thing it writes is an .ics calendar file on your own computer, and only when you ask it to.
 
-Install and run it with npx, no install step needed:
+Set it up with one command. No Canvas access token needed:
 
 ```bash
-npx -y canvas-lms-student-mcp
+npx -y canvas-lms-student-mcp setup
 ```
 
-It reads two environment variables: `CANVAS_BASE_URL`, your school's Canvas address, and `CANVAS_API_TOKEN`, a token you create in Canvas.
+Setup asks for your school's Canvas address (for example `school.instructure.com` or your school's own Canvas domain), opens a browser window where you sign in the way you normally do (Microsoft, Duo, Okta, Shibboleth, Google and other school logins), then connects the AI apps it finds, such as Claude Desktop, Claude Code and Cursor. Your password is typed only into your school's own sign-in page. It is never seen or stored by this tool. Only the browser session cookies and storage from that sign-in are saved, on your computer, in a file only your user account can read.
 
-Works with any school that uses Canvas. Not affiliated with Instructure. Free forever, no sign up and no subscription. Your login details only ever go to your own school.
+If you already use a Canvas access token, that still works: set `CANVAS_BASE_URL` and `CANVAS_API_TOKEN` and the token is used instead of the saved browser session.
+
+Works with any school that uses Canvas, including schools that turn off student access tokens. Not affiliated with Instructure. Free forever, no sign up and no subscription.
+
+Full student suite and optional Pro alerts: [brightspacemcp.com](https://brightspacemcp.com)
 
 ## Quick start
 
-1. In Canvas, go to **Account > Settings**, scroll to **Approved Integrations** and click **New Access Token**. Copy it.
-2. Add this to your AI app's MCP config (for Claude Desktop that's `claude_desktop_config.json`):
+1. Run `npx -y canvas-lms-student-mcp setup` and sign in when the browser opens.
+2. Restart your AI app and ask something like "what's due this week?"
+
+To check your setup, run `npx canvas-lms-student-mcp doctor`. It checks your sign-in, the connection to Canvas, and whether your AI apps are connected.
+
+If the saved browser sign-in expires, the tools say so and ask you to run `npx canvas-lms-student-mcp setup` again. `npx canvas-lms-student-mcp logout` deletes the saved browser session.
+
+### Access token fallback
+
+If you prefer a token, create one in Canvas under **Account > Settings > New Access Token**, and add this to your AI app's MCP config:
 
 ```json
 {
@@ -37,12 +49,6 @@ Works with any school that uses Canvas. Not affiliated with Instructure. Free fo
   }
 }
 ```
-
-3. Restart your AI app and ask something like "what's due this week?"
-
-To check your setup first, run `npx canvas-lms-student-mcp doctor` with the two environment variables set.
-
-> Some schools turn off student access tokens. If you don't see the New Access Token button, your school has disabled it and this server can't connect to your account.
 
 ## What you can ask
 
@@ -93,7 +99,8 @@ The file holds the next 30 days and only the work you still owe. Use `days_ahead
 
 ## Privacy and security
 
-- Your token stays on your computer. It is only sent to your own school's Canvas address.
+- Your password is never stored. Browser sign-in saves only the session cookies and storage, in `~/.canvas-lms-student-mcp`, readable only by your user account.
+- Your token or saved session stays on your computer. It is only sent to your own school's Canvas address.
 - Nothing is sent to any other server by this project.
 - Twenty tools are marked read only. The calendar export writes one .ics file in a folder you name, and nothing else.
 - Revoke the token any time in Canvas settings.
@@ -104,6 +111,7 @@ Errors from Canvas and from the connection say what went wrong and what to fix. 
 
 | Message | Fix |
 | --- | --- |
+| browser sign-in has expired | Run `npx canvas-lms-student-mcp setup` to sign in again. |
 | Not signed in | Your token is missing, expired or was revoked. Make a new one in Canvas (Account > Settings > New Access Token), then run `npx canvas-lms-student-mcp doctor`. |
 | Access denied | Your school turned that feature off for students, or the token belongs to a different Canvas account. |
 | Not found | Check the course name or ID with `get_my_courses`. If every request says not found, `CANVAS_BASE_URL` is wrong. |

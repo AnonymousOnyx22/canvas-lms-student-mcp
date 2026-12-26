@@ -16,6 +16,10 @@ export interface ClientOptions {
   defaultQuery?: Record<string, string>;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  /** Extra headers that depend on the request URL, such as session cookies for the Canvas host only. */
+  headersFor?: (url: string) => Record<string, string>;
+  /** How the request is signed in, so a 401 can say the right thing to do next. */
+  authMode?: "token" | "session";
 }
 
 export type Query = Record<string, string | number | boolean | undefined | Array<string | number>>;
@@ -110,7 +114,7 @@ export function createClient(opts: ClientOptions): HttpClient {
     const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
       const res = await doFetch(url, {
-        headers: { Accept: accept, ...(opts.headers ?? {}) },
+        headers: { Accept: accept, ...(opts.headers ?? {}), ...(opts.headersFor ? opts.headersFor(url) : {}) },
         signal: ctrl.signal,
       });
       if (!res.ok) {
@@ -120,6 +124,7 @@ export function createClient(opts: ClientOptions): HttpClient {
             body: body.slice(0, 500),
             retryAfter: res.headers.get("retry-after"),
             host: hostOf(url),
+            authMode: opts.authMode,
           }),
           res.status,
           body.slice(0, 500),
@@ -156,6 +161,9 @@ export function createClient(opts: ClientOptions): HttpClient {
       // fall through: something other than Canvas answered
     }
     const host = hostOf(url);
+    if (opts.authMode === "session" && looksLikeLoginPage(res, text)) {
+      throw new ApiError(SESSION_EXPIRED_MESSAGE, 401);
+    }
     const base = `Check CANVAS_BASE_URL points at your school's Canvas site, for example https://myschool.instructure.com.`;
     if (!text.trim()) {
       throw new ApiError(`The server at ${host} returned an empty response instead of Canvas API JSON. ${base}`, 0);
@@ -281,9 +289,14 @@ export async function downloadFile(
   return { ...info, size: bytes.length, text: html ? htmlToText(raw) : raw };
 }
 
+export const SESSION_EXPIRED_MESSAGE =
+  'Your Canvas browser sign-in has expired or was signed out. Run "npx canvas-lms-student-mcp setup" in a terminal to sign in again.';
+
 export interface StatusDetail {
   /** Raw response body, used to surface the message Canvas sent back. */
   body?: string;
+  /** How the request was signed in. */
+  authMode?: "token" | "session";
   /** Value of the Retry-After response header, if the server sent one. */
   retryAfter?: string | null;
   /** Host the request went to, so the error says where it failed. */
@@ -296,6 +309,7 @@ export function describeStatus(status: number, detail: StatusDetail = {}): strin
   const where = detail.host ? ` from ${detail.host}` : "";
   switch (status) {
     case 401:
+      if (detail.authMode === "session") return `${SESSION_EXPIRED_MESSAGE}${canvas}`;
       return `Not signed in (HTTP 401)${where}.${canvas} The access token in CANVAS_API_TOKEN is missing, expired or was revoked. Create a new one in Canvas under Account > Settings > New Access Token, update your config, then run "npx canvas-lms-student-mcp doctor" to check it.`;
     case 403:
       return `Access denied (HTTP 403)${where}.${canvas} Your school may have turned this feature off for students, or this token may belong to a different Canvas account.`;
@@ -308,4 +322,12 @@ export function describeStatus(status: number, detail: StatusDetail = {}): strin
         ? `The school's server had a problem (HTTP ${status})${where}.${canvas} Try again shortly.`
         : `Request failed (HTTP ${status})${where}.${canvas}`;
   }
+}
+
+/** True when Canvas answered with its sign-in page, which means the browser session is gone. */
+function looksLikeLoginPage(res: Response, text: string): boolean {
+  const finalUrl = res.url || "";
+  if (/\/login(\/|\?|$)/i.test(finalUrl) || /\/login\/canvas/i.test(finalUrl)) return true;
+  const type = res.headers.get("content-type") ?? "";
+  return /html/i.test(type) && /(login|sign in|log in)/i.test(text.slice(0, 4000));
 }
