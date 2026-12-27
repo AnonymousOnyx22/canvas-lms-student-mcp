@@ -57,6 +57,19 @@ function hostOf(url: string): string {
   }
 }
 
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Canvas prefixes browser-session JSON responses with `while(1);` to block XSSI. */
+export function stripCanvasJsonPrefix(text: string): string {
+  return text.replace(/^\s*while\s*\(\s*1\s*\)\s*;\s*/, "");
+}
+
 /** Pull the message out of a Canvas error body such as {"errors":[{"message":"..."}]}. */
 export function canvasErrorMessage(body?: string): string | undefined {
   if (!body) return undefined;
@@ -113,8 +126,13 @@ export function createClient(opts: ClientOptions): HttpClient {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
+      const staticHeaders = opts.headers
+        ? sameOrigin(url, opts.baseUrl)
+          ? opts.headers
+          : Object.fromEntries(Object.entries(opts.headers).filter(([k]) => k.toLowerCase() !== "authorization"))
+        : {};
       const res = await doFetch(url, {
-        headers: { Accept: accept, ...(opts.headers ?? {}), ...(opts.headersFor ? opts.headersFor(url) : {}) },
+        headers: { Accept: accept, ...staticHeaders, ...(opts.headersFor ? opts.headersFor(url) : {}) },
         signal: ctrl.signal,
       });
       if (!res.ok) {
@@ -156,7 +174,7 @@ export function createClient(opts: ClientOptions): HttpClient {
   async function readJson(res: Response, url: string): Promise<unknown> {
     const text = await res.text();
     try {
-      return JSON.parse(text) as unknown;
+      return JSON.parse(stripCanvasJsonPrefix(text)) as unknown;
     } catch {
       // fall through: something other than Canvas answered
     }

@@ -1,5 +1,6 @@
-import type { BrowserContext, Page } from "playwright-core";
+import type { BrowserContext } from "playwright-core";
 import { launchBrowser } from "./browser.js";
+import { stripCanvasJsonPrefix } from "../core/http.js";
 import { canvasCookies, saveSession, type BrowserSession, type StoredCookie, type StoredOrigin } from "./session-store.js";
 
 export type LoginFailure = "cancelled" | "timeout" | "failed";
@@ -83,10 +84,6 @@ export async function loginWithBrowser(options: LoginOptions): Promise<LoginResu
   }
 }
 
-function activePage(context: BrowserContext): Page | undefined {
-  return context.pages().filter((p) => !p.isClosed()).at(-1);
-}
-
 async function waitForSignIn(
   context: BrowserContext,
   origin: string,
@@ -97,11 +94,15 @@ async function waitForSignIn(
     if (isClosed() || context.pages().every((p) => p.isClosed())) {
       throw new LoginError("cancelled", "The sign-in window was closed before signing in finished.");
     }
-    const page = activePage(context);
-    const url = page?.url() ?? "";
-    // Only ask Canvas who we are once the browser is back on the Canvas site,
-    // so a half-finished SSO page is never mistaken for a finished sign-in.
-    if (url.startsWith(origin + "/") || url === origin) {
+    // Only ask Canvas who we are once at least one open tab is back on the Canvas site,
+    // so a half-finished SSO page is never mistaken for a finished sign-in, while a lingering
+    // SSO popup tab does not block detection.
+    const onCanvas = context.pages().some((p) => {
+      if (p.isClosed()) return false;
+      const url = p.url();
+      return url.startsWith(origin + "/") || url === origin;
+    });
+    if (onCanvas) {
       const user = await whoami(context, origin);
       if (user) return user.name;
     }
@@ -119,7 +120,8 @@ async function whoami(context: BrowserContext, origin: string): Promise<{ name: 
     });
     if (!response.ok()) return null;
     if (!(response.headers()["content-type"] ?? "").includes("json")) return null;
-    const body = (await response.json()) as { id?: unknown; name?: unknown };
+    const rawText = typeof response.text === "function" ? await response.text() : JSON.stringify(await response.json());
+    const body = JSON.parse(stripCanvasJsonPrefix(rawText)) as { id?: unknown; name?: unknown };
     if (body?.id === undefined || body?.id === null) return null;
     return { name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : null };
   } catch {
